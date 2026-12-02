@@ -35,7 +35,10 @@ export function resolveMode(mode, env, event) {
   if (mode !== 'auto') return mode
   const name = env.GITHUB_EVENT_NAME ?? ''
   const ref = env.GITHUB_REF ?? ''
-  if (['pull_request', 'pull_request_target', 'merge_group'].includes(name)) return 'check'
+  // pull_request_target runs with secrets, and a workflow that checks out the pull request's head would hand the key
+  // to the CLI that head installs. auto sends nothing then; name a mode to choose otherwise.
+  if (name === 'pull_request_target') return 'skip'
+  if (['pull_request', 'merge_group'].includes(name)) return 'check'
   if (ref.startsWith('refs/tags/v')) return 'release'
   const branch = event?.repository?.default_branch
   if (branch && ref === `refs/heads/${branch}`) return 'draft'
@@ -102,13 +105,19 @@ export async function main(deps = {}) {
     const manifest = JSON.parse(readFileSync(resolve(cwd, manifestFile), 'utf8'))
     const sdkVersion = input(env, 'sdk-version')
     const verify = input(env, 'verify-bindings', 'false') === 'true'
-    const waitSeconds = Number.parseInt(input(env, 'wait-seconds', '60'), 10)
+    const waitSeconds = Number(input(env, 'wait-seconds', '60'))
     if (!Number.isInteger(waitSeconds) || waitSeconds < 0 || waitSeconds > 600) throw new Error('wait-seconds is a whole number from 0 to 600.')
 
     const cliEnv = { ...env, HYPERSONA_BASE_URL: base, HYPERSONA_PUBLISH_TOKEN: key }
     const cli = (...args) => {
       const [command, argv] = cliCommand(sdkVersion, ['shapes', ...args, '--manifest', manifestFile])
       return run(command, argv, { cwd, env: cliEnv })
+    }
+
+    if (mode === 'skip') {
+      log('::notice::auto sends nothing on pull_request_target, which runs with your secrets. Set mode to check to check there.')
+      output('mode', 'skipped')
+      return 0
     }
 
     if (!key && mode !== 'status') {

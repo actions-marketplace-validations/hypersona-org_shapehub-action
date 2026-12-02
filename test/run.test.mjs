@@ -61,6 +61,7 @@ describe('resolveMode', () => {
   it('releases a v tag', () => assert.equal(resolveMode('auto', { GITHUB_EVENT_NAME: 'push', GITHUB_REF: 'refs/tags/v1.0.0' }, event), 'release'))
   it('only checks another branch', () => assert.equal(resolveMode('auto', { GITHUB_EVENT_NAME: 'push', GITHUB_REF: 'refs/heads/feature' }, event), 'check'))
   it('only checks a tag without v', () => assert.equal(resolveMode('auto', { GITHUB_EVENT_NAME: 'push', GITHUB_REF: 'refs/tags/1.0.0' }, event), 'check'))
+  it('skips pull_request_target', () => assert.equal(resolveMode('auto', { GITHUB_EVENT_NAME: 'pull_request_target', GITHUB_REF: 'refs/heads/main' }, event), 'skip'))
   it('keeps a named mode', () => assert.equal(resolveMode('release', { GITHUB_EVENT_NAME: 'pull_request' }, event), 'release'))
   it('refuses an unknown mode', () => assert.throws(() => resolveMode('deploy', {}, event), /mode is one of/))
 })
@@ -155,6 +156,20 @@ describe('main', () => {
     assert.deepEqual(r.calls, [])
     assert.deepEqual(r.fetched, [])
     assert.equal(r.outputs.mode, 'skipped')
+  })
+
+  it('sends nothing on pull_request_target with auto', async () => {
+    const r = await step({ event: 'pull_request_target' })
+    assert.equal(r.code, 0)
+    assert.deepEqual(r.calls, [])
+    assert.deepEqual(r.fetched, [])
+    assert.equal(r.outputs.mode, 'skipped')
+  })
+
+  it('refuses a wait that is not a whole number', async () => {
+    const r = await step({ inputs: { 'wait-seconds': '60s' } })
+    assert.equal(r.code, 1)
+    assert.deepEqual(r.calls, [])
   })
 
   it('reports the status without a key', async () => {

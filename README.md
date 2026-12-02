@@ -16,6 +16,7 @@ With the default `mode: auto`, the step does one thing for each event:
 | A pull request | The package is checked. Nothing is saved. |
 | A push to the default branch | The package is saved as a draft, which only your own account can use. Saving it again replaces it. |
 | A tag that starts with `v` | The tagged commit is saved as the draft once more, then released as the version, which never changes. |
+| `pull_request_target` | Nothing is sent, since that event runs with your secrets. Set `mode` to choose otherwise. |
 | Anything else | The package is checked. |
 
 A version that is already published is left alone, so a push after the release passes without sending anything.
@@ -103,6 +104,7 @@ jobs:
 - The key goes to the CLI in its environment, never on a command line, and the runner masks it in the log.
 - The step refuses any `base` that is not https, and the CLI follows no redirect, so the key reaches only the service you named.
 - The address the key goes to comes from `base`, never from `hypersona.json`, so a change to the manifest in a pull request cannot send it elsewhere.
+- With `sdk-version` empty, the key reaches the CLI your project installs, which a pull request can change through `package.json` or the lockfile. On pull requests, pin `sdk-version` so the key only reaches the published SDK.
 - The status of a version is read by its address without the key.
 - A publish key can check and publish packages under your developer name. It cannot read or change anyone's data.
 
