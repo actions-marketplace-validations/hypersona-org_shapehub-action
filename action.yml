@@ -1,0 +1,55 @@
+name: Hypersona ShapeHub
+description: Check, draft and release your Hypersona shape package on ShapeHub from hypersona.json.
+author: Hypersona
+branding:
+  icon: package
+  color: purple
+
+inputs:
+  base:
+    description: The Hypersona service, such as https://app.hypersona.org or https://app.staging.hypersona.org. Only https, or http on localhost.
+    required: true
+  publish-key:
+    description: A publish key (hsp_...) from Publish keys in the developer area. Keep it in a secret. Without one the step is skipped, as on a pull request from a fork.
+    required: false
+    default: ''
+  mode:
+    description: >-
+      auto, check, draft, release or status. auto checks on a pull request, saves a draft on a push to the default
+      branch, and releases on a tag that starts with v.
+    required: false
+    default: auto
+  manifest:
+    description: The manifest, relative to working-directory.
+    required: false
+    default: hypersona.json
+  working-directory:
+    description: The folder that holds the manifest and the installed SDK.
+    required: false
+    default: .
+  sdk-version:
+    description: >-
+      An exact version of @hypersona-org/sdk to run, such as 0.2.0. Empty runs the SDK your project installs, so
+      run npm ci first.
+    required: false
+    default: ''
+  verify-bindings:
+    description: After a release, or when the version is already published, check that the generated bindings match what the service serves.
+    required: false
+    default: 'false'
+  wait-seconds:
+    description: How long the bindings check keeps trying while the service learns a version published a moment ago.
+    required: false
+    default: '60'
+
+outputs:
+  mode:
+    description: What the step did, check, draft, release or status, or skipped.
+  address:
+    description: The version's address, {base}/shapes/{developer}/{package}/{version}.
+  status:
+    description: The version's status at the end, draft, published or absent.
+
+runs:
+  using: node24
+  main: run.mjs
