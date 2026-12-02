@@ -1,0 +1,5 @@
+{
+  "manifestVersion": 1,
+  "developer": "ada",
+  "publish": { "name": "board", "version": "1.0.0", "files": ["shape/board.ttl"] }
+}

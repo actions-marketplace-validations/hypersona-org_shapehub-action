@@ -1,0 +1,48 @@
+name: Test
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  unit:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5.0.0
+        with:
+          node-version: 24.20.0
+      - run: npm test
+
+  # The action as a workflow uses it: action.yml, the node24 runtime and the outputs, against production with no key.
+  action:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+      - id: shapes
+        uses: ./
+        with:
+          base: https://app.hypersona.org
+          mode: status
+          working-directory: test/fixture
+      - name: The outputs are set
+        env:
+          MODE: ${{ steps.shapes.outputs.mode }}
+          STATUS: ${{ steps.shapes.outputs.status }}
+          ADDRESS: ${{ steps.shapes.outputs.address }}
+        run: |
+          test "$MODE" = status
+          test "$STATUS" = absent
+          test "$ADDRESS" = https://app.hypersona.org/shapes/ada/board/1.0.0
+      - id: fork
+        name: Without a key nothing is sent
+        uses: ./
+        with:
+          base: https://app.hypersona.org
+          mode: draft
+          working-directory: test/fixture
+      - run: test "${{ steps.fork.outputs.mode }}" = skipped

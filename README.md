@@ -1,0 +1,119 @@
+# Hypersona ShapeHub action
+
+Checks, drafts and releases the shape package your `hypersona.json` describes, on [Hypersona](https://hypersona.org) ShapeHub. It runs the CLI of `@hypersona-org/sdk`, so a build does what `hypersona publish --draft` and `hypersona release` do on your computer.
+
+```yaml
+- uses: hypersona-org/shapehub-action@v1
+  with:
+    base: https://app.hypersona.org
+    publish-key: ${{ secrets.HYPERSONA_PUBLISH_TOKEN }}
+```
+
+With the default `mode: auto`, the step does one thing for each event:
+
+| Event | What happens |
+| --- | --- |
+| A pull request | The package is checked. Nothing is saved. |
+| A push to the default branch | The package is saved as a draft, which only your own account can use. Saving it again replaces it. |
+| A tag that starts with `v` | The tagged commit is saved as the draft once more, then released as the version, which never changes. |
+| Anything else | The package is checked. |
+
+A version that is already published is left alone, so a push after the release passes without sending anything.
+
+## Before you start
+
+1. Describe your package under `publish` in `hypersona.json`, with your developer name in `developer`. `hypersona init --publish <name>` writes both.
+2. Make a publish key at Publish keys in the developer area (`/admin/developer/publish-keys`). It is shown once, as `hsp_...`. Every key ends, after 1 to 365 days, so make a new one before then and replace the secret.
+3. Keep the key in a repository secret, such as `HYPERSONA_PUBLISH_TOKEN`.
+4. Install the SDK in your project (`npm install --save-dev @hypersona-org/sdk`) and run `npm ci` before the step, or name a version with `sdk-version`.
+
+## A complete workflow
+
+This one publishes to production and staging alike, each with its own key, and checks after a release that the bindings you generated match what production serves.
+
+```yaml
+name: Shapes
+
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+    paths: [hypersona.json, shape/**, .github/workflows/shapes.yml]
+  pull_request:
+    paths: [hypersona.json, shape/**, .github/workflows/shapes.yml]
+
+permissions:
+  contents: read
+
+jobs:
+  shapes:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: production
+            base: https://app.hypersona.org
+            secret: HYPERSONA_PUBLISH_TOKEN
+          - name: staging
+            base: https://app.staging.hypersona.org
+            secret: HYPERSONA_STAGING_PUBLISH_TOKEN
+    name: ${{ matrix.name }}
+    # A tag pushed with its main commit starts two runs: queue them, so the draft is saved before the release.
+    concurrency:
+      group: shapes-${{ matrix.name }}
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - uses: hypersona-org/shapehub-action@v1
+        with:
+          base: ${{ matrix.base }}
+          publish-key: ${{ secrets[matrix.secret] }}
+          verify-bindings: ${{ matrix.name == 'production' }}
+```
+
+## Inputs
+
+| Input | Default | What it does |
+| --- | --- | --- |
+| `base` | required | The service: `https://app.hypersona.org`, or `https://app.staging.hypersona.org`. Only https, or http on localhost. |
+| `publish-key` | empty | The publish key. Without one the step sends nothing and passes, as on a pull request from a fork, which gets no secrets. |
+| `mode` | `auto` | `auto`, `check`, `draft`, `release` or `status`. `status` needs no key. |
+| `manifest` | `hypersona.json` | The manifest, relative to `working-directory`. |
+| `working-directory` | `.` | The folder that holds the manifest and the installed SDK. |
+| `sdk-version` | empty | An exact version of `@hypersona-org/sdk`, such as `0.2.0`. Empty runs the one your project installs. |
+| `verify-bindings` | `false` | After a release, or when the version is already published, run `hypersona pull --check`. |
+| `wait-seconds` | `60` | How long that check keeps trying, since each instance of the service learns a new version on its own. |
+
+## Outputs
+
+| Output | Value |
+| --- | --- |
+| `mode` | What the step did: `check`, `draft`, `release`, `status`, or `skipped`. |
+| `address` | `{base}/shapes/{developer}/{package}/{version}`. |
+| `status` | The version's status at the end: `draft`, `published` or `absent`. |
+
+## How it keeps your key safe
+
+- The key goes to the CLI in its environment, never on a command line, and the runner masks it in the log.
+- The step refuses any `base` that is not https, and the CLI follows no redirect, so the key reaches only the service you named.
+- The address the key goes to comes from `base`, never from `hypersona.json`, so a change to the manifest in a pull request cannot send it elsewhere.
+- The status of a version is read by its address without the key.
+- A publish key can check and publish packages under your developer name. It cannot read or change anyone's data.
+
+## Develop
+
+```shell
+npm test
+```
+
+The tests run the step with a stand-in CLI and a stand-in service, so they need no network and no key.
+
+## License
+
+Apache-2.0
